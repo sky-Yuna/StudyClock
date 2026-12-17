@@ -18,9 +18,11 @@ struct PanelView: View {
     var initialPeriod: Period = .week
     private var ink: Color { store.data.lightText ? .white : Color(red:0.055,green:0.12,blue:0.105) }
     private var accent: Color { store.data.lightText ? .white : Color(red:0.10,green:0.29,blue:0.24) }
+    // A narrow contrasting outline keeps letters visible over the desktop wallpaper.
+    private var outline: Color { store.data.lightText ? .black : .white }
     private let sections = [
         ("上午", ["08:30–09:30","09:30–10:30","10:30–11:30"]),
-        ("下午", ["13:00–14:00","14:00–15:00","15:00–16:00","16:00–17:00"]),
+        ("下午", ["13:00–14:00","14:00–15:00","15:00–16:00","16:00–17:00","17:00–18:00"]),
         ("晚上", ["19:00–20:00","20:00–21:00","21:00–22:00"])
     ]
     var body: some View {
@@ -33,7 +35,7 @@ struct PanelView: View {
                     Button("外观") { ui.appearance.toggle() }.popover(isPresented:$ui.appearance) { settings }
                 }
                 timer(date)
-                if let problem = store.problem { Text(problem).font(.caption).foregroundStyle(.red) }
+                if let problem = store.problem { Text(problem).font(.system(size:13,weight:.medium)).foregroundStyle(.red) }
                 Divider().overlay(ink.opacity(0.26))
                 switch ui.tab {
                 case .today: schedule(date)
@@ -47,7 +49,7 @@ struct PanelView: View {
                             ui.tab = item
                             ui.offset = 0
                         } label: {
-                            Text(item.rawValue).font(.system(size:14,weight:ui.tab == item ? .semibold : .regular))
+                            Text(item.rawValue).font(.system(size:14,weight:ui.tab == item ? .bold : .medium))
                                 .frame(maxWidth:.infinity).padding(.vertical,8)
                                 .overlay(alignment:.bottom) {
                                     if ui.tab == item { Capsule().fill(accent).frame(width:29,height:2) }
@@ -57,7 +59,10 @@ struct PanelView: View {
                 }
             }
             .padding(.horizontal,21).padding(.vertical,16)
+            .font(.system(size: 15, weight: .medium))
             .buttonStyle(.plain).foregroundStyle(ink)
+            .shadow(color: outline.opacity(0.94), radius: 0.65, x: 0, y: 0.7)
+            .shadow(color: outline.opacity(0.94), radius: 0.65, x: 0, y: -0.7)
             .background(RoundedRectangle(cornerRadius:16).fill(store.data.tint.value.opacity(store.data.opacity)))
         }
         .onAppear { ui.tab = initialTab; ui.statsPeriod = initialPeriod }
@@ -68,16 +73,16 @@ struct PanelView: View {
         return VStack(alignment:.leading,spacing:6) {
             HStack {
                 Text(timeText(store.data.sessionSeconds + live,clock:true))
-                    .font(.system(size:32,weight:.medium)).monospacedDigit().accessibilityLabel("本次计时")
+                    .font(.system(size:32,weight:.semibold)).monospacedDigit().accessibilityLabel("本次计时")
                 Spacer()
                 if store.data.sessionSeconds > 0 || store.data.runningFrom != nil {
-                    Button("结束本次") { store.finish(at:now()) }.font(.caption).help("保存本次用时，准备下一次计时")
+                    Button("结束本次") { store.finish(at:now()) }.font(.system(size:13,weight:.medium)).help("保存本次用时，准备下一次计时")
                 }
                 Button(label) { store.toggle(at:now()) }
                     .padding(.horizontal,12).padding(.vertical,5)
                     .overlay(RoundedRectangle(cornerRadius:7).stroke(accent.opacity(0.7)))
             }
-            Text("今日累计  " + timeText(store.data.duration(in:Dates.day(d),now:d))).font(.system(size:15)).monospacedDigit()
+            Text("今日累计  " + timeText(store.data.duration(in:Dates.day(d),now:d))).font(.system(size:15,weight:.medium)).monospacedDigit()
         }
     }
     private func schedule(_ date: Date) -> some View {
@@ -87,14 +92,14 @@ struct PanelView: View {
             ScrollView {
                 VStack(alignment:.leading,spacing:8) {
                     ForEach(sections.indices,id:\.self) { i in
-                        Text(sections[i].0).font(.system(size:13,weight:.semibold)).foregroundStyle(accent).padding(.top,5)
+                        Text(sections[i].0).font(.system(size:15,weight:.semibold)).foregroundStyle(accent).padding(.top,5)
                         ForEach(sections[i].1,id:\.self) { slot in
                             HStack(alignment:.firstTextBaseline,spacing:10) {
-                                Text(slot).font(.system(size:14)).monospacedDigit().frame(width:97,alignment:.leading)
+                                Text(slot).font(.system(size:16,weight:.semibold)).monospacedDigit().frame(width:111,alignment:.leading)
                                 TextField("",text:Binding(get:{store.data.schedule[day]?[slot] ?? ""},set:{store.setSlot(day:day,slot:slot,text:$0)}),axis:.vertical)
-                                    .textFieldStyle(.plain).font(.system(size:15)).lineLimit(1...4)
+                                    .textFieldStyle(.plain).font(.system(size:15,weight:.medium)).lineLimit(1...4)
                                     .focused($editing,equals:slot).accessibilityLabel(slot + " 计划")
-                                    .padding(.vertical,3).overlay(alignment:.bottom) { Rectangle().fill(ink.opacity(0.24)).frame(height:0.6) }
+                                    .padding(.vertical,3).overlay(alignment:.bottom) { Rectangle().fill(ink.opacity(0.48)).frame(height:1) }
                             }
                         }
                     }
@@ -111,7 +116,7 @@ struct PanelView: View {
         let last = interval.end.addingTimeInterval(-1)
         return HStack(spacing:12) {
             Button { editing=nil; ui.offset -= 1 } label:{ Image(systemName:"chevron.left") }.accessibilityLabel("上一期")
-            Text(p == .month ? String(month) : Dates.short(interval.start) + "–" + Dates.short(last)).font(.caption.monospacedDigit())
+            Text(p == .month ? String(month) : Dates.short(interval.start) + "–" + Dates.short(last)).font(.system(size:13,weight:.semibold).monospacedDigit())
             Button { editing=nil; ui.offset += 1 } label:{ Image(systemName:"chevron.right") }.accessibilityLabel("下一期")
         }
     }
@@ -125,7 +130,7 @@ struct PanelView: View {
                     .frame(maxHeight: p == .week ? max(65,proxy.size.height*0.43) : .infinity)
                 if p == .week {
                     Divider().overlay(ink.opacity(0.25))
-                    HStack { Text("本月计划").font(.system(size:19,weight:.semibold));Spacer();Text(String(Dates.key(d).prefix(7))).font(.caption) }
+                    HStack { Text("本月计划").font(.system(size:19,weight:.semibold));Spacer();Text(String(Dates.key(d).prefix(7))).font(.system(size:13,weight:.medium)) }
                     planList(.month,d)
                 }
             }
@@ -148,8 +153,8 @@ struct PanelView: View {
                                 store.edit { data in
                                     if let i=data.plans[key]?.firstIndex(where:{$0.id == item.id}) { data.plans[key]![i].text=text }
                                 }
-                            }),axis:.vertical).font(.system(size:15)).textFieldStyle(.plain).lineLimit(1...)
-                                .focused($editing,equals:item.id.uuidString).opacity(item.done ? 0.64 : 1)
+                            }),axis:.vertical).font(.system(size:15,weight:.medium)).textFieldStyle(.plain).lineLimit(1...)
+                                .focused($editing,equals:item.id.uuidString).opacity(item.done ? 0.84 : 1)
                         }.id(item.id)
                         .contextMenu { Button("删除这条计划") { store.edit { $0.plans[key]?.removeAll(where:{$0.id == item.id}) } } }
                     }
@@ -179,9 +184,9 @@ struct PanelView: View {
             }
             navigation(ui.statsPeriod,d)
             Text(ui.statsPeriod == .month ? "当月累计" : "当周累计").font(.callout)
-            Text(timeText(store.data.duration(in:range,now:date))).font(.system(size:28,weight:.medium))
+            Text(timeText(store.data.duration(in:range,now:date))).font(.system(size:28,weight:.semibold))
             Text(ui.statsPeriod == .month ? "每周学习时长" : "每天学习时长").font(.headline)
-            Text("时：分").font(.caption)
+            Text("时：分").font(.system(size:13,weight:.medium))
             GeometryReader { proxy in
                 let graphHeight = min(170,max(40,proxy.size.height-56))
                 HStack(alignment:.bottom,spacing:2) {
@@ -191,10 +196,10 @@ struct PanelView: View {
                         let to = Dates.cal.component(.day,from:b.end.addingTimeInterval(-1))
                         VStack(spacing:4) {
                             Spacer(minLength:0)
-                            Text(b.start > date ? "" : String(format:"%d:%02d",Int(v)/3600,(Int(v)/60)%60)).font(.caption.monospacedDigit())
+                            Text(b.start > date ? "" : String(format:"%d:%02d",Int(v)/3600,(Int(v)/60)%60)).font(.system(size:13,weight:.semibold).monospacedDigit())
                             Rectangle().fill(accent).frame(width:17,height:CGFloat(v/3600/ceiling)*graphHeight)
                             Rectangle().fill(ink.opacity(0.4)).frame(height:1)
-                            Text(ui.statsPeriod == .week ? ["一","二","三","四","五","六","日"][i] : "\(from)–\(to)").font(.caption)
+                            Text(ui.statsPeriod == .week ? ["一","二","三","四","五","六","日"][i] : "\(from)–\(to)").font(.system(size:13,weight:.medium))
                         }.frame(maxWidth:.infinity)
                         .accessibilityLabel("\(Dates.short(b.start))，\(timeText(v))")
                         .help(Dates.short(b.start) + "  " + timeText(v))
