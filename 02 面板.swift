@@ -1,12 +1,14 @@
 import SwiftUI
 
-enum StudyTab: String, CaseIterable { case today = "今日", week = "本周计划", month = "本月计划", stats = "时长统计" }
+enum StudyTab: String, CaseIterable { case today = "今日", plans = "计划", stats = "时长统计" }
 
 private final class PanelState: ObservableObject {
     @Published var tab: StudyTab = .today
     @Published var appearance = false
     @Published var statsPeriod: Period = .week
     @Published var offset = 0
+    @Published var weekOffset = 0
+    @Published var monthOffset = 0
 }
 
 struct PanelView: View {
@@ -39,7 +41,7 @@ struct PanelView: View {
                 Divider().overlay(ink.opacity(0.26))
                 switch ui.tab {
                 case .today: schedule(date)
-                case .week,.month: plans(date)
+                case .plans: plans(date)
                 case .stats: statistics(date)
                 }
                 HStack(spacing:0) {
@@ -48,6 +50,8 @@ struct PanelView: View {
                             editing = nil
                             ui.tab = item
                             ui.offset = 0
+                            ui.weekOffset = 0
+                            ui.monthOffset = 0
                         } label: {
                             Text(item.rawValue).font(.system(size:14,weight:ui.tab == item ? .bold : .medium))
                                 .frame(maxWidth:.infinity).padding(.vertical,8)
@@ -107,32 +111,38 @@ struct PanelView: View {
             }
         }.frame(maxHeight:.infinity,alignment:.top)
     }
-    private func browsingDate(_ period: Period,_ d: Date) -> Date {
-        Dates.cal.date(byAdding:period == .week ? .weekOfYear : .month,value:ui.offset,to:d)!
+    private func browsingDate(_ period: Period,_ d: Date, offset: Int) -> Date {
+        Dates.cal.date(byAdding:period == .week ? .weekOfYear : .month,value:offset,to:d)!
     }
-    private func navigation(_ p: Period,_ date: Date) -> some View {
+    private func navigation(_ p: Period,_ date: Date, offset: Binding<Int>) -> some View {
         let interval = Dates.period(p,date)
         let month = Dates.key(date).prefix(7)
         let last = interval.end.addingTimeInterval(-1)
         return HStack(spacing:12) {
-            Button { editing=nil; ui.offset -= 1 } label:{ Image(systemName:"chevron.left") }.accessibilityLabel("上一期")
+            Button { editing=nil; offset.wrappedValue -= 1 } label:{ Image(systemName:"chevron.left") }.accessibilityLabel("上一期")
             Text(p == .month ? String(month) : Dates.short(interval.start) + "–" + Dates.short(last)).font(.system(size:13,weight:.semibold).monospacedDigit())
-            Button { editing=nil; ui.offset += 1 } label:{ Image(systemName:"chevron.right") }.accessibilityLabel("下一期")
+            Button { editing=nil; offset.wrappedValue += 1 } label:{ Image(systemName:"chevron.right") }.accessibilityLabel("下一期")
         }
     }
     private func plans(_ today: Date) -> some View {
-        let p: Period = ui.tab == .week ? .week : .month
-        let d = browsingDate(p,today)
+        let week = browsingDate(.week, today, offset: ui.weekOffset)
+        let month = browsingDate(.month, today, offset: ui.monthOffset)
         return GeometryReader { proxy in
-            VStack(alignment:.leading,spacing:8) {
-                HStack { Text(p == .week ? "本周计划":"本月计划").font(.system(size:20,weight:.semibold));Spacer();navigation(p,d) }
-                planList(p,d)
-                    .frame(maxHeight: p == .week ? max(65,proxy.size.height*0.43) : .infinity)
-                if p == .week {
-                    Divider().overlay(ink.opacity(0.25))
-                    HStack { Text("本月计划").font(.system(size:19,weight:.semibold));Spacer();Text(String(Dates.key(d).prefix(7))).font(.system(size:13,weight:.medium)) }
-                    planList(.month,d)
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Text("本周计划").font(.system(size: 20, weight: .semibold))
+                    Spacer()
+                    navigation(.week, week, offset: $ui.weekOffset)
                 }
+                planList(.week, week)
+                    .frame(height: max(65, proxy.size.height * 0.42))
+                Divider().overlay(ink.opacity(0.25))
+                HStack {
+                    Text("本月计划").font(.system(size: 19, weight: .semibold))
+                    Spacer()
+                    navigation(.month, month, offset: $ui.monthOffset)
+                }
+                planList(.month, month)
             }
         }
     }
@@ -168,7 +178,7 @@ struct PanelView: View {
         }
     }
     private func statistics(_ date: Date) -> some View {
-        let d = browsingDate(ui.statsPeriod,date)
+        let d = browsingDate(ui.statsPeriod,date, offset: ui.offset)
         let range = Dates.period(ui.statsPeriod,d)
         let buckets = ui.statsPeriod == .month ? Dates.monthWeeks(d) : (0..<7).map {
             Dates.day(Dates.cal.date(byAdding:.day,value:$0,to:range.start)!)
@@ -182,7 +192,7 @@ struct PanelView: View {
                     Text("周").tag(Period.week);Text("月").tag(Period.month)
                 }.labelsHidden().pickerStyle(.segmented).frame(width:104).onChange(of:ui.statsPeriod) { ui.offset=0 }
             }
-            navigation(ui.statsPeriod,d)
+            navigation(ui.statsPeriod,d, offset: $ui.offset)
             Text(ui.statsPeriod == .month ? "当月累计" : "当周累计").font(.callout)
             Text(timeText(store.data.duration(in:range,now:date))).font(.system(size:28,weight:.semibold))
             Text(ui.statsPeriod == .month ? "每周学习时长" : "每天学习时长").font(.headline)
