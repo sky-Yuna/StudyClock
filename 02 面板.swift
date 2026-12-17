@@ -20,11 +20,9 @@ struct PanelView: View {
     var initialPeriod: Period = .week
     private var ink: Color { store.data.lightText ? .white : Color(red:0.055,green:0.12,blue:0.105) }
     private var accent: Color { store.data.lightText ? .white : Color(red:0.10,green:0.29,blue:0.24) }
-    // A narrow contrasting outline keeps letters visible over the desktop wallpaper.
-    private var outline: Color { store.data.lightText ? .black : .white }
     private let sections = [
         ("上午", ["08:30–09:30","09:30–10:30","10:30–11:30"]),
-        ("下午", ["13:00–14:00","14:00–15:00","15:00–16:00","16:00–17:00","17:00–18:00"]),
+        ("下午", ["13:00–14:00","14:00–15:00","15:00–16:00","16:00–17:00","17:00–17:30"]),
         ("晚上", ["19:00–20:00","20:00–21:00","21:00–22:00"])
     ]
     var body: some View {
@@ -53,7 +51,7 @@ struct PanelView: View {
                             ui.weekOffset = 0
                             ui.monthOffset = 0
                         } label: {
-                            Text(item.rawValue).font(.system(size:14,weight:ui.tab == item ? .bold : .medium))
+                            Text(item.rawValue).font(.system(size:14,weight:ui.tab == item ? .semibold : .regular))
                                 .frame(maxWidth:.infinity).padding(.vertical,8)
                                 .overlay(alignment:.bottom) {
                                     if ui.tab == item { Capsule().fill(accent).frame(width:29,height:2) }
@@ -63,11 +61,18 @@ struct PanelView: View {
                 }
             }
             .padding(.horizontal,21).padding(.vertical,16)
-            .font(.system(size: 15, weight: .medium))
+            .font(.system(size: 15, weight: .regular))
             .buttonStyle(.plain).foregroundStyle(ink)
-            .shadow(color: outline.opacity(0.94), radius: 0.65, x: 0, y: 0.7)
-            .shadow(color: outline.opacity(0.94), radius: 0.65, x: 0, y: -0.7)
-            .background(RoundedRectangle(cornerRadius:16).fill(store.data.tint.value.opacity(store.data.opacity)))
+            .background {
+                let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+                shape.fill(store.data.tint.value.opacity(store.data.opacity))
+                    .overlay {
+                        shape.fill(LinearGradient(colors: [.white.opacity(0.13), .clear, .black.opacity(0.17)],
+                                                  startPoint: .topLeading, endPoint: .bottomTrailing))
+                            .opacity(min(1, store.data.opacity * 2))
+                    }
+                    .overlay { shape.strokeBorder(.white.opacity(store.data.opacity * 0.32), lineWidth: 1) }
+            }
         }
         .onAppear { ui.tab = initialTab; ui.statsPeriod = initialPeriod }
     }
@@ -77,7 +82,7 @@ struct PanelView: View {
         return VStack(alignment:.leading,spacing:6) {
             HStack {
                 Text(timeText(store.data.sessionSeconds + live,clock:true))
-                    .font(.system(size:32,weight:.semibold)).monospacedDigit().accessibilityLabel("本次计时")
+                    .font(.system(size:32,weight:.medium)).monospacedDigit().accessibilityLabel("本次计时")
                 Spacer()
                 if store.data.sessionSeconds > 0 || store.data.runningFrom != nil {
                     Button("结束本次") { store.finish(at:now()) }.font(.system(size:13,weight:.medium)).help("保存本次用时，准备下一次计时")
@@ -86,7 +91,7 @@ struct PanelView: View {
                     .padding(.horizontal,12).padding(.vertical,5)
                     .overlay(RoundedRectangle(cornerRadius:7).stroke(accent.opacity(0.7)))
             }
-            Text("今日累计  " + timeText(store.data.duration(in:Dates.day(d),now:d))).font(.system(size:15,weight:.medium)).monospacedDigit()
+            Text("今日累计  " + timeText(store.data.duration(in:Dates.day(d),now:d))).font(.system(size:15,weight:.regular)).monospacedDigit()
         }
     }
     private func schedule(_ date: Date) -> some View {
@@ -99,11 +104,11 @@ struct PanelView: View {
                         Text(sections[i].0).font(.system(size:15,weight:.semibold)).foregroundStyle(accent).padding(.top,5)
                         ForEach(sections[i].1,id:\.self) { slot in
                             HStack(alignment:.firstTextBaseline,spacing:10) {
-                                Text(slot).font(.system(size:16,weight:.semibold)).monospacedDigit().frame(width:111,alignment:.leading)
+                                Text(slot).font(.system(size:16,weight:.regular)).monospacedDigit().frame(width:111,alignment:.leading)
                                 TextField("",text:Binding(get:{store.data.schedule[day]?[slot] ?? ""},set:{store.setSlot(day:day,slot:slot,text:$0)}),axis:.vertical)
-                                    .textFieldStyle(.plain).font(.system(size:15,weight:.medium)).lineLimit(1...4)
+                                    .textFieldStyle(.plain).font(.system(size:15,weight:.regular)).lineLimit(1...4)
                                     .focused($editing,equals:slot).accessibilityLabel(slot + " 计划")
-                                    .padding(.vertical,3).overlay(alignment:.bottom) { Rectangle().fill(ink.opacity(0.48)).frame(height:1) }
+                                    .padding(.vertical,3).overlay(alignment:.bottom) { Rectangle().fill(ink.opacity(0.29)).frame(height:1) }
                             }
                         }
                     }
@@ -163,7 +168,7 @@ struct PanelView: View {
                                 store.edit { data in
                                     if let i=data.plans[key]?.firstIndex(where:{$0.id == item.id}) { data.plans[key]![i].text=text }
                                 }
-                            }),axis:.vertical).font(.system(size:15,weight:.medium)).textFieldStyle(.plain).lineLimit(1...)
+                            }),axis:.vertical).font(.system(size:15,weight:.regular)).textFieldStyle(.plain).lineLimit(1...)
                                 .focused($editing,equals:item.id.uuidString).opacity(item.done ? 0.84 : 1)
                         }.id(item.id)
                         .contextMenu { Button("删除这条计划") { store.edit { $0.plans[key]?.removeAll(where:{$0.id == item.id}) } } }

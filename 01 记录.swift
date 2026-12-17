@@ -15,9 +15,10 @@ struct PlanItem: Identifiable, Codable {
 enum Period { case week, month }
 
 enum PanelColor: String, CaseIterable, Codable {
-    case cream = "暖白", sage = "浅绿", sky = "浅蓝", rose = "浅粉", ink = "深灰"
+    case slate = "雾蓝灰", cream = "暖白", sage = "浅绿", sky = "浅蓝", rose = "浅粉", ink = "深灰"
     var value: Color {
         switch self {
+        case .slate: return Color(red: 0.19, green: 0.28, blue: 0.43)
         case .cream: return Color(red: 0.98, green: 0.98, blue: 0.94)
         case .sage: return Color(red: 0.66, green: 0.83, blue: 0.72)
         case .sky: return Color(red: 0.67, green: 0.82, blue: 0.94)
@@ -34,9 +35,35 @@ struct StudyData: Codable {
     var sessionSeconds: TimeInterval = 0
     var schedule: [String: [String: String]] = [:]
     var plans: [String: [PlanItem]] = [:]
-    var tint = PanelColor.cream
-    var opacity = 0.10
-    var lightText = false
+    var tint = PanelColor.slate
+    var opacity = 0.63
+    var lightText = true
+    var appearanceVersion: Int? = 2
+
+    mutating func updatePanelPreferences() -> Bool {
+        var changed = false
+        if appearanceVersion == nil {
+            if tint == .cream && opacity == 0.10 {
+                tint = .slate
+                opacity = 0.63
+            }
+            lightText = true
+            appearanceVersion = 2
+            changed = true
+        }
+        for day in Array(schedule.keys) {
+            guard let previous = schedule[day]?.removeValue(forKey: "17:00–18:00") else { continue }
+            let key = "17:00–17:30"
+            let current = schedule[day]?[key] ?? ""
+            if current.isEmpty {
+                schedule[day]?[key] = previous
+            } else if !previous.isEmpty && current != previous {
+                schedule[day]?[key] = current + "\n" + previous
+            }
+            changed = true
+        }
+        return changed
+    }
 
     mutating func pause(at date: Date) {
         guard let start = runningFrom else { return }
@@ -102,10 +129,12 @@ final class StudyStore: ObservableObject {
             try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
             if FileManager.default.fileExists(atPath: file.path) {
                 self.data = try JSONDecoder().decode(StudyData.self, from: Data(contentsOf: file))
+                var changed = data.updatePanelPreferences()
                 if data.runningFrom != nil {
                     data.pause(at: data.checkpoint ?? data.runningFrom!)
-                    save()
+                    changed = true
                 }
+                if changed { save() }
             }
         } catch {
             readable = false

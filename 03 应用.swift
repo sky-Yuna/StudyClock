@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import Combine
 import IOKit
 import Darwin
 
@@ -11,6 +12,7 @@ final class DesktopPanel: NSPanel {
 final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate {
     var window: DesktopPanel!
     var store: StudyStore!
+    var glassOpacity: AnyCancellable?
     var heartbeat: Timer?
     var lockFD: Int32 = -1
     var rootPower: io_service_t = 0
@@ -37,7 +39,7 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate {
         window.title=title
         window.isOpaque=false
         window.backgroundColor = .clear
-        window.hasShadow=false
+        window.hasShadow=true
         window.isFloatingPanel=false
         window.hidesOnDeactivate=false
         window.isReleasedWhenClosed=false
@@ -45,7 +47,30 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate {
         window.minSize=NSSize(width:360,height:470)
         window.level=NSWindow.Level(rawValue:Int(CGWindowLevelForKey(.desktopIconWindow))+1)
         window.collectionBehavior=[.canJoinAllSpaces,.stationary,.ignoresCycle,.fullScreenNone]
-        window.contentView=NSHostingView(rootView:PanelView(store:store))
+        let container = NSView(frame: NSRect(origin: .zero, size: window.frame.size))
+        let glass = NSVisualEffectView(frame: container.bounds)
+        glass.blendingMode = .behindWindow
+        glass.material = .popover
+        glass.appearance = NSAppearance(named: .aqua)
+        glass.state = .active
+        let mask = NSImage(size: NSSize(width: 34, height: 34), flipped: false) { rect in
+            NSColor.white.setFill()
+            NSBezierPath(roundedRect: rect, xRadius: 16, yRadius: 16).fill()
+            return true
+        }
+        mask.capInsets = NSEdgeInsets(top: 16, left: 16, bottom: 16, right: 16)
+        mask.resizingMode = .stretch
+        glass.maskImage = mask
+        glass.autoresizingMask = [.width, .height]
+        container.addSubview(glass)
+        let panel = NSHostingView(rootView: PanelView(store: store))
+        panel.frame = container.bounds
+        panel.autoresizingMask = [.width, .height]
+        container.addSubview(panel)
+        window.contentView = container
+        glassOpacity = store.$data.map(\.opacity).removeDuplicates().sink { opacity in
+            glass.alphaValue = min(1, max(0, opacity * 2))
+        }
         window.isRestorable=false
         window.canHide=false
         var placement=NSRect(x:frame.maxX-w-16,y:frame.maxY-h-18,width:w,height:h)
